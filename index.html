@@ -1235,7 +1235,7 @@ function buildTractor(id){
   return {root:b.root,wh:[{w:b.wheels[0],R:.95,f:0},{w:b.wheels[1],R:.95,f:0},{w:b.wheels[2],R:.62,f:1},{w:b.wheels[3],R:.62,f:1}],
    upd:(dt,rpm)=>b.update(dt,rpm),hood:b.toggleHood,mountZ:-2.0,hitchZ:-2.4,chim:[.6,3.5,1.35],hl}}
  const bodyHex=pa||d.body,fenderHex=(pa&&d.fender===d.body)?pa:d.fender;
- const mkP=h=>{const m=new T.MeshPhysicalMaterial({color:C(h),roughness:.4,metalness:.15,clearcoat:.8,clearcoatRoughness:.2});if(envTex){m.envMap=envTex;m.envMapIntensity:.5}return m};
+ const mkP=h=>{const m=new T.MeshPhysicalMaterial({color:C(h),roughness:.4,metalness:.15,clearcoat:.8,clearcoatRoughness:.2});if(envTex){m.envMap=envTex;m.envMapIntensity=.5}return m};
  const body=mkP(bodyHex),fend=mkP(fenderHex),dk=std(0x23262b,.6,.4),blk=std(0x111214,.7,.3);
  const root=new T.Group(),rR=d.rearR,fR=d.frontR,rx=.98,fx=.82,rz=-.85,fz=1.3;
  box(.85,.45,3.1,dk,0,.85,.25,root);box(.98,.75,1.0,body,0,1.35,-.55,root);
