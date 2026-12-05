@@ -1233,7 +1233,7 @@ function buildTractor(id){
   const b=buildBigTractor({color:pa||d.body}),hl=addHeadlights(b.root,.55,1.5,2.05);
   b.root.rotation.order='YXZ';
   return {root:b.root,wh:[{w:b.wheels[0],R:.95,f:0},{w:b.wheels[1],R:.95,f:0},{w:b.wheels[2],R:.62,f:1},{w:b.wheels[3],R:.62,f:1}],
-   upd:(dt,rpm)=>b.update(dt,rpm),hood:b.toggleHood,mountZ:-2.0,hitchZ:-2.4,chim:[.6,3.5,1.35],hl}}
+   upd:(dt,rpm,steer)=>{b.update(dt,rpm);b.wheels[2].g.rotation.y=steer;b.wheels[3].g.rotation.y=steer},hood:b.toggleHood,mountZ:-2.0,hitchZ:-2.4,chim:[.6,3.5,1.35],hl}}
  const bodyHex=pa||d.body,fenderHex=(pa&&d.fender===d.body)?pa:d.fender;
  const mkP=h=>{const m=new T.MeshPhysicalMaterial({color:C(h),roughness:.4,metalness:.15,clearcoat:.8,clearcoatRoughness:.2});if(envTex){m.envMap=envTex;m.envMapIntensity=.5}return m};
  const body=mkP(bodyHex),fend=mkP(fenderHex),dk=std(0x23262b,.6,.4),blk=std(0x111214,.7,.3);
@@ -1288,7 +1288,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1000,32,16),skyMat);sky.frustumCulled=
 let TX=null,world=null,PT=null,rainL=null,rainP=null;
 let state='menu',modal=null,gar=false,played=false;
 const K={},TB={left:0,right:0,gas:0,brk:0,hand:0};
-const Tr={x:52,z:-38,h:Math.PI/2,vx:0,vz:0,y:0,pitch:0,roll:0,steer:0,gear:1,auto:true,rpm:0,engine:false,fuel:Math.min(TANK,Save.d.fuel||TANK),
+const Tr={x:52,z:-38,h:Math.PI/2,vx:0,vz:0,y:0,pitch:0,roll:0,steer:0,gear:1,auto:true,rpm:0,engine:false,fuel:Math.min(TANK,Save.d.fuel!=null?Save.d.fuel:TANK),
  lights:false,fwd4:false,dl:false,hand:false,impl:'none',down:false,implY:.75,model:null,slip:0,skid:0,surf:'grass',sp:0,im:null};
 const Trl={x:62,z:-54,h:.5,hitched:false,cargo:null,tip:0,tipOn:false,model:null,ax:undefined,az:0};
 const IM={},ev={load:null,sell:false,pump:false};
