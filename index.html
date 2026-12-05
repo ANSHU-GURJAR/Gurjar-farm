@@ -1446,7 +1446,8 @@ function physics(dt){
   Fe=Math.min(hp*745*.55/Math.max(Math.abs(sp),1.2),FCAP[g]*hp/55)*room;
   if(Fe>traction){slip=clamp((Fe-traction)/Fe,0,1);Fe=traction*.92}}
  const hF=world.drive(v.x+fx*1.5,v.z+fz*1.5),hB=world.drive(v.x-fx*1.35,v.z-fz*1.35),slope=(hF-hB)/2.85;
- let dragF=rrc*M*9.81+(working&&Math.abs(sp)>.05?imp.drag*(surf==='mud'?1.25:1):0)+sdepth*8000;
+  let dragF=rrc*.7*M*9.81+(working&&Math.abs(sp)>.05?imp.drag*(surf==='mud'?1.25:1):0)+sdepth*2500;
+ dragF=Math.min(dragF,mu*M*9.81*(v.dl?1.12:1)*.82);
  if(v.inWater)dragF+=depth*9000;
  sp+=((drive*Fe)/M-9.81*slope*.9)*dt;
  sp-=.0008*sp*Math.abs(sp)*dt;
@@ -1474,7 +1475,7 @@ function physics(dt){
   AU.updEngine(v.rpm,clamp(Fe/(FCAP[g]*hp/55),0,1))}
  if(F&&F.inside(v.x,v.z)&&(Math.abs(sp)>.12||slip>.05||hand)){F.begin();
   for(const w of WHP){const wx=v.x+sx*w[0]+fx*w[1],wz=v.z+sz*w[0]+fz*w[1],rear=w[1]<0;F.stamp(wx,wz,v.h,rear?.3:.2,rear?.6:.38,(M/2400)*(rear?1.1:.7),clamp(slip+v.skid*.5,0,1),dt)}F.end()}
- if(thr0&&alive&&Math.abs(sp)<.25&&surf==='mud'&&!v.fwd4){v.stuckT=(v.stuckT||0)+dt;if(v.stuckT>2.5){toast('🟤 Kichad! 4WD [V] chalao');v.stuckT=0}}else v.stuckT=0;
+ if(thr0&&alive&&Math.abs(sp)<.25&&surf==='mud'&&!v.fwd4){v.stuckT=(v.stuckT||0)+dt;if(v.stuckT>2.5){v.fwd4=true;AU.ratchet(true);refreshBtns();toast('🟤 Kichad! 4WD apne aap chalu ho gaya');v.stuckT=0}}else v.stuckT=0;
  AU.updRoll(sp,surf,v.skid);AU.updSkid(v.skid,sp,surf,sv?sv.type:null,rain)}
 function updateTrailer(dt){
  const t=Trl,v=Tr;
@@ -1734,14 +1735,88 @@ function wireUI(){
  [['t-left','left'],['t-right','right'],['t-gas','gas'],['t-brake','brk'],['t-hand','hand']].forEach(([id,k])=>bindHold($(id),()=>TB[k]=1,()=>TB[k]=0));
  $('h-weather').textContent=WN[WX.w];refreshBtns();updMenu()}
 
+/* ---------- TOCHAN v2 (realistic) ---------- */
+const Tw={x:54,z:-246,h:0,y:0,vx:0,vz:0,att:false,done:false,model:null,rope:null,L:6,ten:0,cool:0,sink:.3,sp:0,bar:null,lx:54,lz:-246};
+const TOW={k:25000,c:2500,snap:38000,mass:2200,assist:3500,reach:10};
+let twE=0;
+function towSoft(){const m=L.mud,F=world.mudField,k=F.nearK(Tw.x,Tw.z),s=k<0?0:F.softEff(k),
+ e=Math.min(m.w/2-Math.abs(Tw.x-m.x),m.d/2-Math.abs(Tw.z-m.z));
+ return{inMud:e>0,soft:Math.max(s,.6*clamp(e/8,0,1))}}
+function towInit(){
+ Tw.model=buildTractor('mahindra575');scene.add(Tw.model.root);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(15*3),3));
+ Tw.rope=new T.Line(g,new T.LineBasicMaterial({color:0x222222}));Tw.rope.frustumCulled=false;Tw.rope.visible=false;scene.add(Tw.rope);
+ const b=document.createElement('div');
+ b.style.cssText='position:absolute;top:96px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.8);border:1px solid #ffb300;border-radius:14px;padding:4px 14px;font-weight:700;font-size:14px;display:none;pointer-events:none;white-space:nowrap';
+ b.innerHTML='🪢 <span id="tw-t">0</span> kN <span style="display:inline-block;width:90px;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;vertical-align:middle"><i id="tw-b" style="display:block;height:100%;width:0;background:#4caf50"></i></span>';
+ $('hud').appendChild(b);Tw.bar=b;Tw.y=world.drive(Tw.x,Tw.z)-.3}
+function towPts(){const hz=Tr.model.hitchZ;return{px:Tr.x+Math.sin(Tr.h)*hz,pz:Tr.z+Math.cos(Tr.h)*hz,fx:Tw.x+Math.sin(Tw.h)*2.1,fz:Tw.z+Math.cos(Tw.h)*2.1}}
+function towNear(){if(!Tw.model||Trl.hitched)return false;const p=towPts();return Math.hypot(p.px-p.fx,p.pz-p.fz)<TOW.reach}
+function towToggle(){
+ if(Tw.att){Tw.att=false;toast('🪢 Rassi kholi');return}
+ if(Tw.cool>0){toast('Rassi toot gayi thi, thoda ruko');return}
+ if(Trl.hitched){toast('Pehle traali hatao [G]');return}
+ const p=towPts(),d=Math.hypot(p.px-p.fx,p.pz-p.fz);
+ if(d<TOW.reach){Tw.att=true;Tw.L=clamp(d,3,TOW.reach);AU.clank(true);toast('🪢 Rassi bandhi! Dheere kheencho (4WD [V] behtar)')}
+ else toast('Fanse tractor ke saamne reverse karke 10 m ke andar aao')}
+function towTick(dt){
+ if(!Tw.model)return;
+ Tw.lx=Tw.x;Tw.lz=Tw.z;Tw.cool=Math.max(0,Tw.cool-dt);
+ const n=Math.max(1,Math.ceil(dt/.0125)),h=dt/n,Mp=TRACTORS[Save.d.tractor].mass+(Tr.impl!=='none'?300:0),M=TOW.mass;
+ let tmax=0;
+ for(let i=0;i<n;i++){
+  const p=towPts(),dx=p.px-p.fx,dz=p.pz-p.fz,d=Math.hypot(dx,dz)||.01,ux=dx/d,uz=dz/d,S=towSoft();
+  let ten=0;
+  if(Tw.att){const st=d-Tw.L;if(st>0){const cl=(Tr.vx-Tw.vx)*ux+(Tr.vz-Tw.vz)*uz;ten=Math.max(0,TOW.k*st+TOW.c*cl)}}
+  Tw.ten=ten;if(ten>tmax)tmax=ten;
+  let fx=ten*ux,fz=ten*uz;
+  if(ten>2000){fx+=TOW.assist*ux;fz+=TOW.assist*uz}
+  const brk=M*9.81*(S.inMud?.22+.5*S.soft:.1),muK=S.inMud?.08+.3*S.soft:.12,sp=Math.hypot(Tw.vx,Tw.vz);
+  if(sp<.05&&Math.hypot(fx,fz)<brk){Tw.vx=0;Tw.vz=0}
+  else{Tw.vx+=fx/M*h;Tw.vz+=fz/M*h;const s2=Math.hypot(Tw.vx,Tw.vz),fr=muK*9.81*h;
+   if(s2<=fr){Tw.vx=0;Tw.vz=0}else{Tw.vx-=Tw.vx/s2*fr;Tw.vz-=Tw.vz/s2*fr}}
+  Tw.x+=Tw.vx*h;Tw.z+=Tw.vz*h;
+  if(ten>0){Tr.vx-=ten*ux/Mp*h;Tr.vz-=ten*uz/Mp*h}}
+ Tw.sp=Math.hypot(Tw.vx,Tw.vz);
+ const p=towPts();
+ if(Tw.att&&Tw.ten>300){let da=Math.atan2(p.px-p.fx,p.pz-p.fz)-Tw.h;da=Math.atan2(Math.sin(da),Math.cos(da));Tw.h+=da*Math.min(1,dt*2.5)}
+ if(tmax>TOW.snap){Tw.att=false;Tw.cool=3;Tw.ten=0;toast('💥 Rassi toot gayi! Dheere kheencho');AU.thud(6);AU.clank(false)}
+ const S=towSoft(),tgt=S.inMud?.1+.3*S.soft:0;Tw.sink+=(tgt-Tw.sink)*Math.min(1,dt*2);
+ Tw.y=world.drive(Tw.x,Tw.z)-Tw.sink;
+ if(!S.inMud&&!Tw.done){Tw.done=true;Tw.att=false;Save.reward(5000,300);toast('🏆 Tochan poora! Tractor bahar nikala +₹5000');AU.success()}
+ if(Tw.done&&Math.hypot(Tr.x-Tw.x,Tr.z-Tw.z)>160){Tw.x=54;Tw.z=-246;Tw.h=0;Tw.vx=0;Tw.vz=0;Tw.done=false;Tw.att=false;Tw.sink=.3}}
+function towVis(dt){
+ if(!Tw.model)return;const m=Tw.model,p=towPts();
+ m.root.position.set(Tw.x,Tw.y,Tw.z);m.root.rotation.set(0,Tw.h,0);
+ const spin=(Tw.att&&Tw.ten>2000&&Tw.sp<.4)?1:0,mv=Math.hypot(Tw.x-Tw.lx,Tw.z-Tw.lz);
+ for(const q of m.wh)q.w.spin.rotation.x+=(mv+spin*dt*5)/q.R;
+ m.upd(dt,Tw.att?(spin?2100:1200):0,0);
+ if(spin&&PT){twE+=dt*40;const sk=SKS.mud,fx=Math.sin(Tw.h),fz=Math.cos(Tw.h),sx=Math.cos(Tw.h),sz=-Math.sin(Tw.h);
+  while(twE>=1){twE--;const s=Math.random()<.5?-1:1;
+   PT.emit(Tw.x-fx*.85+sx*s*.98,Tw.y+.3,Tw.z-fz*.85+sz*s*.98,-fx*3+(Math.random()-.5)*1.5,2.5+Math.random()*2,-fz*3+(Math.random()-.5)*1.5,1.2,.4,.6,sk.c,.8,7)}}
+ Tw.rope.visible=Tw.att;
+ if(Tw.att){const a=Tw.rope.geometry.attributes.position.array,y0=Tr.y+.6,y1=Tw.y+.6,d=Math.hypot(p.px-p.fx,p.pz-p.fz),
+   sag=Tw.ten>200?0:clamp((Tw.L-d)*.6,0,.55),f=clamp(Tw.ten/TOW.snap,0,1);
+  for(let i=0;i<15;i++){const t=i/14;a[i*3]=lerp(p.px,p.fx,t);a[i*3+1]=lerp(y0,y1,t)-sag*4*t*(1-t);a[i*3+2]=lerp(p.pz,p.fz,t)}
+  Tw.rope.geometry.attributes.position.needsUpdate=true;
+  Tw.rope.material.color.setRGB(.15+.85*f,.15*(1-f),.15*(1-f))}
+ Tw.bar.style.display=Tw.att?'block':'none';
+ if(Tw.att){const f=clamp(Tw.ten/TOW.snap,0,1),b=$('tw-b');$('tw-t').textContent=(Tw.ten/1000).toFixed(1);
+  b.style.width=(f*100)+'%';b.style.background=f>.8?'#f44336':f>.5?'#ffb300':'#4caf50'}}
+
+/* Q dabane par tochan, aur J key */
+const _doAct=doAction;
+doAction=function(){if(!Tw.att&&towNear())return towToggle();return _doAct()};
+addEventListener('keydown',e=>{if(e.code==='KeyJ'&&!e.repeat&&state==='play'&&!modal)towToggle()});
+
 /* ---------- main loop & boot ---------- */
 let last=performance.now(),frameN=0,hudT=0,fpsT=0,fpsC=0,saveT=0;
 function loop(now){
  requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;gov();frameN++;
  const run=state==='play'&&!modal;
- if(run){gameT+=dt;const sub=dt>.03?2:1;for(let i=0;i<sub;i++)physics(dt/sub);updateTrailer(dt);work(dt);farmTick(dt);missionTick(dt);
+ if(run){gameT+=dt;const sub=dt>.03?2:1;for(let i=0;i<sub;i++)physics(dt/sub);updateTrailer(dt);towTick(dt);work(dt);farmTick(dt);missionTick(dt);
   saveT+=dt;if(saveT>20){saveT=0;Save.d.fuel=Tr.fuel;world.saveField()}}
- visuals(dt,run);applyEnv(dt);cameraUpdate(dt);updRain(dt);
+ visuals(dt,run);towVis(dt);applyEnv(dt);cameraUpdate(dt);updRain(dt);
  if(frameN%10===0)world.cull(camera.position.x,camera.position.z);
  if(state!=='menu'){if(frameN%3===0)dash();if(frameN%4===0&&!modal)mini()}
  hudT+=dt;if(hudT>.15){hudT=0;if(state!=='menu')updHud()}
@@ -1756,7 +1831,7 @@ function fail(e){console.error(e);$('loadmsg').textContent='Error: '+(e&&e.messa
   setTimeout(()=>{try{
    world.build();step('Tractor taiyaar ho raha hai...',80);
    world.ensureF1();PT=new Particles(scene,1600);buildRain();baseMap=makeBase();
-   rebuildTractor();Trl.model=buildTrailer();scene.add(Trl.model.root);
+   towInit();rebuildTractor();Trl.model=buildTrailer();scene.add(Trl.model.root);
    spawn(52,-38,Math.PI/2);snapCam();applyEnv(0);
    try{const pm=new T.PMREMGenerator(renderer),es=new T.Scene();es.add(new T.Mesh(new T.SphereGeometry(500,32,16),skyMat));
     envTex=pm.fromScene(es,0).texture;envMats.forEach(m=>{m.envMap=envTex;m.needsUpdate=true})}catch(x){console.warn(x)}
