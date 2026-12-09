@@ -1735,13 +1735,15 @@ function wireUI(){
  [['t-left','left'],['t-right','right'],['t-gas','gas'],['t-brake','brk'],['t-hand','hand']].forEach(([id,k])=>bindHold($(id),()=>TB[k]=1,()=>TB[k]=0));
  $('h-weather').textContent=WN[WX.w];refreshBtns();updMenu()}
 
-/* ---------- TOCHAN v2 (realistic) ---------- */
+/* ---------- TOCHAN v2 (realistic, fixed) ---------- */
 const Tw={x:54,z:-246,h:0,y:0,vx:0,vz:0,att:false,done:false,model:null,rope:null,L:6,ten:0,cool:0,sink:.3,sp:0,bar:null,lx:54,lz:-246};
 const TOW={k:25000,c:2500,snap:38000,mass:2200,assist:3500,reach:10};
 let twE=0;
+
 function towSoft(){const m=L.mud,F=world.mudField,k=F.nearK(Tw.x,Tw.z),s=k<0?0:F.softEff(k),
  e=Math.min(m.w/2-Math.abs(Tw.x-m.x),m.d/2-Math.abs(Tw.z-m.z));
  return{inMud:e>0,soft:Math.max(s,.6*clamp(e/8,0,1))}}
+
 function towInit(){
  Tw.model=buildTractor('mahindra575');scene.add(Tw.model.root);
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(15*3),3));
@@ -1750,41 +1752,53 @@ function towInit(){
  b.style.cssText='position:absolute;top:96px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.8);border:1px solid #ffb300;border-radius:14px;padding:4px 14px;font-weight:700;font-size:14px;display:none;pointer-events:none;white-space:nowrap';
  b.innerHTML='🪢 <span id="tw-t">0</span> kN <span style="display:inline-block;width:90px;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;vertical-align:middle"><i id="tw-b" style="display:block;height:100%;width:0;background:#4caf50"></i></span>';
  $('hud').appendChild(b);Tw.bar=b;Tw.y=world.drive(Tw.x,Tw.z)-.3}
+
 function towPts(){const hz=Tr.model.hitchZ;return{px:Tr.x+Math.sin(Tr.h)*hz,pz:Tr.z+Math.cos(Tr.h)*hz,fx:Tw.x+Math.sin(Tw.h)*2.1,fz:Tw.z+Math.cos(Tw.h)*2.1}}
-function towNear(){if(!Tw.model||Trl.hitched)return false;const p=towPts();return Math.hypot(p.px-p.fx,p.pz-p.fz)<TOW.reach}
+
+function towDrop(msg){if(Tw.att){Tw.att=false;Tw.ten=0;if(msg)toast(msg)}}
+function towReset(){Tw.x=54;Tw.z=-246;Tw.lx=54;Tw.lz=-246;Tw.h=0;Tw.vx=0;Tw.vz=0;Tw.att=false;Tw.ten=0;Tw.done=false;Tw.sink=.3;Tw.y=world.drive(Tw.x,Tw.z)-Tw.sink}
+function towSetup(){towReset();spawn(54,-234,0);snapCam();toast('🪢 Fanse tractor ke peeche ho. Thoda reverse [S], phir [Q] se rassi bandho')}
+
+function towNear(){if(!Tw.model||Trl.hitched||Tw.done)return false;const p=towPts();return Math.hypot(p.px-p.fx,p.pz-p.fz)<TOW.reach}
+
 function towToggle(){
- if(Tw.att){Tw.att=false;toast('🪢 Rassi kholi');return}
- if(Tw.cool>0){toast('Rassi toot gayi thi, thoda ruko');return}
+ if(Tw.att){towDrop('🪢 Rassi kholi');return}
+ if(Tw.cool>0){toast('Rassi abhi toot gayi thi, thoda ruko');return}
  if(Trl.hitched){toast('Pehle traali hatao [G]');return}
+ if(Tw.done){toast('Tractor pehle hi bahar hai');return}
  const p=towPts(),d=Math.hypot(p.px-p.fx,p.pz-p.fz);
- if(d<TOW.reach){Tw.att=true;Tw.L=clamp(d,3,TOW.reach);AU.clank(true);toast('🪢 Rassi bandhi! Dheere kheencho (4WD [V] behtar)')}
- else toast('Fanse tractor ke saamne reverse karke 10 m ke andar aao')}
+ if(d<TOW.reach){Tw.att=true;Tw.L=clamp(d,3,TOW.reach);Tr.fwd4=true;refreshBtns();AU.clank(true);toast('🪢 Rassi bandhi! 4WD chalu. Dheere seedha kheencho')}
+ else toast('Fanse tractor ke saamne, peeche se reverse karke 10 m ke andar aao')}
+
 function towTick(dt){
  if(!Tw.model)return;
  Tw.lx=Tw.x;Tw.lz=Tw.z;Tw.cool=Math.max(0,Tw.cool-dt);
+ if(!isFinite(Tw.x+Tw.z+Tw.vx+Tw.vz))towReset();
  const n=Math.max(1,Math.ceil(dt/.0125)),h=dt/n,Mp=TRACTORS[Save.d.tractor].mass+(Tr.impl!=='none'?300:0),M=TOW.mass;
- let tmax=0;
+ let snapped=false;
  for(let i=0;i<n;i++){
   const p=towPts(),dx=p.px-p.fx,dz=p.pz-p.fz,d=Math.hypot(dx,dz)||.01,ux=dx/d,uz=dz/d,S=towSoft();
   let ten=0;
   if(Tw.att){const st=d-Tw.L;if(st>0){const cl=(Tr.vx-Tw.vx)*ux+(Tr.vz-Tw.vz)*uz;ten=Math.max(0,TOW.k*st+TOW.c*cl)}}
-  Tw.ten=ten;if(ten>tmax)tmax=ten;
+  if(ten>TOW.snap){snapped=true;break}
+  Tw.ten=ten;
   let fx=ten*ux,fz=ten*uz;
   if(ten>2000){fx+=TOW.assist*ux;fz+=TOW.assist*uz}
-  const brk=M*9.81*(S.inMud?.22+.5*S.soft:.1),muK=S.inMud?.08+.3*S.soft:.12,sp=Math.hypot(Tw.vx,Tw.vz);
+  const brk=M*9.81*(S.inMud?.12+.28*S.soft:.1),muK=S.inMud?.06+.22*S.soft:.12,sp=Math.hypot(Tw.vx,Tw.vz);
   if(sp<.05&&Math.hypot(fx,fz)<brk){Tw.vx=0;Tw.vz=0}
   else{Tw.vx+=fx/M*h;Tw.vz+=fz/M*h;const s2=Math.hypot(Tw.vx,Tw.vz),fr=muK*9.81*h;
    if(s2<=fr){Tw.vx=0;Tw.vz=0}else{Tw.vx-=Tw.vx/s2*fr;Tw.vz-=Tw.vz/s2*fr}}
   Tw.x+=Tw.vx*h;Tw.z+=Tw.vz*h;
   if(ten>0){Tr.vx-=ten*ux/Mp*h;Tr.vz-=ten*uz/Mp*h}}
+ if(snapped){Tw.att=false;Tw.ten=0;Tw.cool=3;toast('💥 Rassi toot gayi! Dheere kheencho');AU.thud(6);AU.clank(false)}
  Tw.sp=Math.hypot(Tw.vx,Tw.vz);
  const p=towPts();
  if(Tw.att&&Tw.ten>300){let da=Math.atan2(p.px-p.fx,p.pz-p.fz)-Tw.h;da=Math.atan2(Math.sin(da),Math.cos(da));Tw.h+=da*Math.min(1,dt*2.5)}
- if(tmax>TOW.snap){Tw.att=false;Tw.cool=3;Tw.ten=0;toast('💥 Rassi toot gayi! Dheere kheencho');AU.thud(6);AU.clank(false)}
  const S=towSoft(),tgt=S.inMud?.1+.3*S.soft:0;Tw.sink+=(tgt-Tw.sink)*Math.min(1,dt*2);
  Tw.y=world.drive(Tw.x,Tw.z)-Tw.sink;
- if(!S.inMud&&!Tw.done){Tw.done=true;Tw.att=false;Save.reward(5000,300);toast('🏆 Tochan poora! Tractor bahar nikala +₹5000');AU.success()}
- if(Tw.done&&Math.hypot(Tr.x-Tw.x,Tr.z-Tw.z)>160){Tw.x=54;Tw.z=-246;Tw.h=0;Tw.vx=0;Tw.vz=0;Tw.done=false;Tw.att=false;Tw.sink=.3}}
+ if(!S.inMud&&Tw.att&&!Tw.done){Tw.done=true;towDrop();Save.reward(5000,300);toast('🏆 Tochan poora! Tractor bahar nikala +₹5000');AU.success()}
+ if(Tw.done&&Math.hypot(Tr.x-Tw.x,Tr.z-Tw.z)>160)towReset()}
+
 function towVis(dt){
  if(!Tw.model)return;const m=Tw.model,p=towPts();
  m.root.position.set(Tw.x,Tw.y,Tw.z);m.root.rotation.set(0,Tw.h,0);
@@ -1804,11 +1818,231 @@ function towVis(dt){
  if(Tw.att){const f=clamp(Tw.ten/TOW.snap,0,1),b=$('tw-b');$('tw-t').textContent=(Tw.ten/1000).toFixed(1);
   b.style.width=(f*100)+'%';b.style.background=f>.8?'#f44336':f>.5?'#ffb300':'#4caf50'}}
 
-/* Q dabane par tochan, aur J key */
+/* Q = rassi bandho/kholo, J bhi chalega, N = tochan test position */
 const _doAct=doAction;
-doAction=function(){if(!Tw.att&&towNear())return towToggle();return _doAct()};
-addEventListener('keydown',e=>{if(e.code==='KeyJ'&&!e.repeat&&state==='play'&&!modal)towToggle()});
+doAction=function(){if(Tw.att||towNear())return towToggle();return _doAct()};
+const _spawn=spawn;
+spawn=function(x,z,h){towDrop();_spawn(x,z,h)};
+const _ctx=ctxPrompt;
+ctxPrompt=function(){_ctx();const p=$('prompt');
+ if(Tw.att){p.textContent='🪢 [Q] Rassi kholo';p.classList.remove('hidden')}
+ else if(towNear()){p.textContent='🪢 [Q] Fanse tractor se rassi bandho';p.classList.remove('hidden')}};
+addEventListener('keydown',e=>{if(e.repeat||state!=='play'||modal)return;
+ if(e.code==='KeyJ')towToggle();
+ if(e.code==='KeyN')towSetup()});
 
+/* ================= ADDON: CONFIG + GAME MENU + MOBILE SKIN ================= */
+const CFD={spd:38,brake:5000,torque:1000,gear:.92,clutch:.7,nos:false,turbo:false,rev:true,flame:false,gradual:false,steer:1};
+Save.d.cfg=Object.assign({},CFD,Save.d.cfg||{});
+const CF=Save.d.cfg,VM0=VMAX.slice(),HP0={},CFR={spd:[5,300],brake:[0,50000],torque:[200,50000]};
+for(const k in TRACTORS)HP0[k]=TRACTORS[k].hp;
+const NS={n:1,on:false,tb:0,gas:0};
+let CFK=1,flE=0,gmTab='config',DRN=false;
+function cfgApply(){for(const k in CFR){const n=parseFloat(CF[k]);CF[k]=clamp(isNaN(n)?CFD[k]:n,CFR[k][0],CFR[k][1])}CFK=CF.spd/38.2;Save.save()}
+cfgApply();
+
+/* ---- physics wrapper: speed, torque, brake, gear, nos, turbo, rev limiter ---- */
+const _phys=physics;
+physics=function(dt){
+ const v=Tr;
+ for(const k in TRACTORS)TRACTORS[k].hp=HP0[k];
+ const w=(K.KeyW||K.ArrowUp||TB.gas)?1:0,braking=!!(K.KeyS||K.ArrowDown||TB.brk);
+ NS.on=!!(CF.nos&&NS.n>.02&&(K.ShiftLeft||K.ShiftRight||TB.nos)&&v.engine);
+ NS.n=clamp(NS.n+(NS.on?-.22:.06)*dt,0,1);
+ NS.tb+=((CF.turbo&&w?1:0)-NS.tb)*Math.min(1,dt*(w?.8:2.5));
+ NS.gas+=(w-NS.gas)*Math.min(1,dt*2.2);
+ const vs=CFK*(NS.on?1.25:1);
+ for(let i=0;i<VMAX.length;i++)VMAX[i]=VM0[i]*vs;
+ const boost=(NS.on?2.2:1)*(1+.35*NS.tb)*(CF.gradual?.15+.85*NS.gas:1);
+ TRACTORS[Save.d.tractor].hp=HP0[Save.d.tractor]*(CF.torque/1000)*Math.max(1,CFK)*boost;
+ const wasAuto=v.auto;
+ if(wasAuto){const g=v.gear,sp=v.sp||0;if(w&&sp>VMAX[g]*CF.gear&&g<4)v.gear++;else if(g>1&&sp<VMAX[g-1]*CF.clutch)v.gear--;v.auto=false}
+ const h0=v.h,sp0=v.sp||0;
+ _phys(dt);
+ v.auto=wasAuto;
+ /* steering tezi + high speed par halka steering */
+ let dh=v.h-h0;dh*=(CF.steer||1)/(1+Math.max(0,Math.abs(v.sp)-10)*.05);v.h=h0+dh;
+ /* brake */
+ const bk=CF.brake/5000;
+ if(braking&&!v.hand&&sp0>.35){
+  if(bk>1&&v.sp>0){const f=Math.exp(-Math.min(bk-1,9)*.8*dt);v.vx*=f;v.vz*=f;v.sp*=f}
+  else if(bk<1){const dec=sp0-v.sp;if(dec>0&&v.sp>.05){const sc=(v.sp+dec*(1-bk)*.8)/v.sp;v.vx*=sc;v.vz*=sc;v.sp*=sc}}}
+ v.rpm=Math.min(v.rpm,CF.rev?2500:3400)};
+
+/* ---- exhaust flame ---- */
+const _vis=visuals;
+visuals=function(dt,run){_vis(dt,run);
+ const v=Tr,m=v.model;if(!run||!m||!PT||!v.engine)return;
+ const w=K.KeyW||K.ArrowUp||TB.gas;
+ flE+=dt*((CF.flame&&w&&v.rpm>1900?14:0)+(NS.on?40:0));
+ while(flE>=1){flE--;const c=m.chim,p=m.root.localToWorld(V3(c[0],c[1],c[2]));
+  PT.emit(p.x,p.y+.3,p.z,(Math.random()-.5)*.6,1.5+Math.random(),(Math.random()-.5)*.6,.25,.35,-.6,NS.on?[.3,.5,1]:[1,.55,.15],.9,0)}};
+
+/* ---- CSS ---- */
+(function(){const s=document.createElement('style');s.textContent=`
+#gm{--gb:clamp(88px,13.5vw,150px)}
+#gm .gb{width:var(--gb);height:clamp(34px,8.5vh,48px);padding:0 4px;font:700 clamp(11px,2vw,16px) Teko,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#fff;border:2px solid #5fb4d6;border-radius:6px;background:rgba(110,86,50,.66);box-shadow:inset 0 0 8px rgba(0,0,0,.45);pointer-events:auto;white-space:nowrap}
+#gm .gb.on{background:rgba(30,120,150,.85);border-color:#9be7ff}
+#gm .gb.red{border-color:#ff5252;color:#ffb4b4}
+.gmL,.gmR{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(2,auto);gap:8px;pointer-events:none}
+.gmL{left:calc(8px + env(safe-area-inset-left,0px))}
+.gmR{right:calc(8px + env(safe-area-inset-right,0px))}
+.gmC{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:calc(100vw - 4*var(--gb) - 80px);min-width:270px;max-width:720px;pointer-events:auto}
+.cfgp{width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto;background:rgba(10,24,30,.78);border:2px solid #4dd0e1;border-radius:12px;padding:10px 14px;backdrop-filter:blur(3px);touch-action:pan-y;overscroll-behavior:contain}
+.cfgh{display:flex;justify-content:space-between;align-items:center;font-family:Teko,sans-serif;font-size:1.5rem;letter-spacing:2px;border-bottom:1px solid #4dd0e1;margin-bottom:8px}
+.cfgg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px}
+.cf{display:flex;flex-direction:column;text-align:center;font-size:13px}
+.cf input[type=number]{background:rgba(0,40,50,.8);color:#fff;border:2px solid #4dd0e1;border-radius:8px;padding:4px;font:700 20px Teko,sans-serif;text-align:center;width:100%;user-select:text;-webkit-user-select:text}
+.cf small{font-size:10px;font-style:italic;color:#b0bec5}
+.cfs{margin-top:8px;font-size:13px}.cfs .row input{width:min(260px,50vw)}
+.cfc{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;margin-top:10px}
+.cfc label{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:1px;cursor:pointer;pointer-events:auto}
+.cfc input{width:22px;height:22px;accent-color:#4dd0e1}
+.cfb{display:flex;gap:8px;margin-top:10px}.cfb button{flex:1}
+.gx{margin:3px;padding:8px 12px;border:2px solid #4dd0e1;background:rgba(0,40,50,.8);border-radius:8px;font-size:14px}
+.gx.on{background:rgba(30,150,170,.85);border-color:#fff}
+.gx small{display:block;font-weight:400;color:#b0bec5}
+.gsec{margin:8px 0 2px;font-size:12px;color:#90a4ae;letter-spacing:1px}
+body.gm-open #hud>*:not(#toasts){visibility:hidden}
+body.gm-open #toasts{top:auto!important;bottom:calc(60px + env(safe-area-inset-bottom,0px))!important;z-index:80}
+#ms{position:absolute;inset:0;pointer-events:none;display:none;z-index:5;--u:clamp(54px,17vh,76px)}
+body.msk #ms{display:block}
+body.msk #touch,body.msk #quick,body.msk #lift,body.msk #topr,body.msk #dash,body.msk #minimap{display:none!important}
+body.msk #topl{top:4px!important;left:50%!important;transform:translateX(-50%);max-width:46vw;flex-wrap:nowrap}
+body.msk #gpsbar{top:calc(40px + env(safe-area-inset-top,0px))!important;left:50%!important;right:auto!important;transform:translateX(-50%);width:auto!important;max-width:46vw!important;text-align:center!important}
+body.msk #mcard{top:calc(72px + env(safe-area-inset-top,0px))!important;left:50%!important;transform:translateX(-50%);width:min(300px,42vw)!important}
+body.msk #prompt{bottom:22vh!important;max-width:50vw!important}
+#ms button{pointer-events:auto;touch-action:none}
+#ms canvas{position:absolute;pointer-events:none}
+#ms .mr{position:absolute;width:var(--u);height:var(--u);border-radius:50%;border:3px solid #111;background:rgba(235,235,235,.28);color:#fff;font-size:calc(var(--u)*.42);padding:0;display:grid;place-items:center;backdrop-filter:blur(2px)}
+#ms .mr.sm{width:calc(var(--u)*.62);height:calc(var(--u)*.62);font-size:calc(var(--u)*.28)}
+#ms .mr.big{width:calc(var(--u)*1.2);height:calc(var(--u)*1.2)}
+#ms .mr.on{background:rgba(255,179,0,.6);border-color:#fff}
+#ms .mt{position:absolute;top:calc(4px + env(safe-area-inset-top,0px));height:calc(var(--u)*.6);padding:0 16px;font:600 clamp(14px,3.6vh,24px) Teko,sans-serif;letter-spacing:2px;border:2px solid rgba(255,255,255,.28);border-radius:6px;background:rgba(150,120,100,.55);color:#fff;text-transform:uppercase}
+#ms .ml{position:absolute;width:calc(var(--u)*.95);height:calc(var(--u)*.95);border:0;border-radius:4px;background:rgba(240,240,240,.82);color:#222;font:700 clamp(12px,3vh,18px)/1.1 Teko,sans-serif;text-align:center;padding:0}
+#ms .ml.on{background:#ffd54f}
+`;document.head.appendChild(s)})();
+
+/* ---- Game menu (screenshot style) ---- */
+const GB=[['weather','Weather, Time'],['mission','Missions'],['mod','Modification'],['tools','Tools'],['wheels','Wheels'],['steer','Steering'],['config','Config'],['colors','Colors']];
+function gmPanel(t,b){return `<div class="cfgp"><div class="cfgh"><span>${t}</span><button data-x>✕</button></div>${b}</div>`}
+function cfgHTML(){
+ const nums=[['spd','Maximum Speed (km/h)','5 - 300'],['brake','Maximum Brake','0 - 50000'],['torque','Maximum Torque','200 - 50000']];
+ const chk=[['awd','AWD (4WD)',Tr.fwd4],['auto','AUTO TRANSMISSION',Tr.auto],['nos','NOS (Shift)',CF.nos],['turbo','TURBO',CF.turbo],['rev','REV LIMITER',CF.rev],['flame','EXHAUST FLAME',CF.flame],['gradual','GRADUAL GAS',CF.gradual]];
+ return gmPanel('CONFIGURATIONS',
+ `<div class="cfgg">${nums.map(a=>`<div class="cf"><label>${a[1]}</label><input type="number" data-n="${a[0]}" value="${CF[a[0]]}" inputmode="numeric"><small>CLAMPED ${a[2]}</small></div>`).join('')}</div>
+ <div class="cfs"><div class="row"><span>Gear Shifting Threshold <b>${(+CF.gear).toFixed(2)}</b></span><input type="range" data-r="gear" min=".5" max=".95" step=".01" value="${CF.gear}"></div>
+ <div class="row"><span>Clutch Threshold <b>${(+CF.clutch).toFixed(2)}</b></span><input type="range" data-r="clutch" min=".1" max=".9" step=".01" value="${CF.clutch}"></div></div>
+ <div class="cfc">${chk.map(a=>`<label><input type="checkbox" data-c="${a[0]}" ${a[2]?'checked':''}>${a[1]}</label>`).join('')}</div>
+ <div class="cfb"><button data-a="repair">🔧 REPAIR</button><button data-a="def">↺ DEFAULT</button></div>`)}
+function gmShow(t){
+ gmTab=t;const c=$('gm-c');
+ document.querySelectorAll('#gm .gb[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ const sw=(arr,key,cur)=>arr.map((v,i)=>`<span class="sw${cur===v?' sel':''}" data-${key}="${i}" style="background:${v===null?'linear-gradient(135deg,#fff 50%,#888 50%)':hx(v)}"></span>`).join('');
+ let h='';
+ if(t==='config')h=cfgHTML();
+ else if(t==='weather')h=gmPanel('WEATHER & TIME',`<div class="gsec">MAUSAM</div>`+WN.map((n,i)=>`<button class="gx${WX.w===i?' on':''}" data-w="${i}">${n}</button>`).join('')+`<div class="gsec">SAMAY</div>`+[['🌅 Subah',6.5],['☀ Dopahar',12],['🌇 Shaam',17.5],['🌙 Raat',22]].map(a=>`<button class="gx" data-tm="${a[1]}">${a[0]}</button>`).join('')+`<div class="gsec">DIN-RAAT APNE AAP</div><button class="gx${Save.d.set.cycle?' on':''}" data-cy="1">${Save.d.set.cycle?'ON':'OFF'}</button>`);
+ else if(t==='mod')h=gmPanel('MODIFICATION (TRACTOR)',Object.keys(TRACTORS).map(k=>`<button class="gx${k===Save.d.tractor?' on':''}" data-tr="${k}">${TRACTORS[k].name}<small>${HP0[k]} HP</small></button>`).join(''));
+ else if(t==='tools')h=gmPanel('TOOLS (AAZAAR)',['none'].concat(Object.keys(IMPL)).map(k=>`<button class="gx${k===Tr.impl?' on':''}" data-im="${k}">${k==='none'?'❌ Koi nahi':IMPL[k].name}</button>`).join(''));
+ else if(t==='wheels')h=gmPanel('WHEELS (RIM RANG)',sw(RIMS,'ri',Save.d.rim));
+ else if(t==='colors')h=gmPanel('COLORS (BODY RANG)',sw(PAINTS,'pa',Save.d.paint));
+ else if(t==='steer')h=gmPanel('STEERING',`<div class="row"><span>Steering tezi <b>${(+CF.steer).toFixed(2)}x</b></span><input type="range" data-r="steer" min=".5" max="2" step=".05" value="${CF.steer}" style="width:min(240px,50vw)"></div><div class="gsec">Zyada = tez mudta hai</div>`);
+ else if(t==='credits')h=gmPanel('CREDITS','<p style="padding:6px 2px;line-height:1.5">🚜 Indian Tractor Simulator 3D<br>Desi Kisan Edition<br>Three.js + Web Audio</p>');
+ c.innerHTML=h;
+ const q=s=>c.querySelectorAll(s);
+ q('[data-x]').forEach(b=>b.onclick=()=>closeScr());
+ q('[data-n]').forEach(e=>e.onchange=()=>{CF[e.dataset.n]=e.value;cfgApply();e.value=CF[e.dataset.n]});
+ q('[data-r]').forEach(e=>e.oninput=()=>{CF[e.dataset.r]=+e.value;Save.save();const b=e.parentNode.querySelector('b');if(b)b.textContent=(+e.value).toFixed(2)+(e.dataset.r==='steer'?'x':'')});
+ q('[data-c]').forEach(e=>e.onchange=()=>{const k=e.dataset.c,o=e.checked;
+  if(k==='awd'){Tr.fwd4=o;AU.ratchet(o)}else if(k==='auto'){Tr.auto=o;AU.gear()}else{CF[k]=o;Save.save()}refreshBtns()});
+ q('[data-a="repair"]').forEach(b=>b.onclick=()=>{spawn(Tr.x,Tr.z,Tr.h);toast('🔧 Repair ho gaya')});
+ q('[data-a="def"]').forEach(b=>b.onclick=()=>{Object.assign(CF,CFD);cfgApply();toast('Default settings');gmShow('config')});
+ q('[data-w]').forEach(b=>b.onclick=()=>{WX.w=+b.dataset.w;$('h-weather').textContent=WN[WX.w];gmShow('weather')});
+ q('[data-tm]').forEach(b=>b.onclick=()=>{tod=+b.dataset.tm;toast('⏰ Samay badla')});
+ q('[data-cy]').forEach(b=>b.onclick=()=>{Save.d.set.cycle=!Save.d.set.cycle;Save.save();gmShow('weather')});
+ q('[data-tr]').forEach(b=>b.onclick=()=>{Save.d.tractor=b.dataset.tr;Save.save();rebuildTractor();gmShow('mod')});
+ q('[data-im]').forEach(b=>b.onclick=()=>{setImpl(b.dataset.im);gmShow('tools')});
+ q('[data-ri]').forEach(b=>b.onclick=()=>{Save.d.rim=RIMS[+b.dataset.ri];Save.save();rebuildTractor();gmShow('wheels')});
+ q('[data-pa]').forEach(b=>b.onclick=()=>{Save.d.paint=PAINTS[+b.dataset.pa];Save.save();rebuildTractor();gmShow('colors')})}
+function gmBuild(){
+ const g=document.createElement('div');g.id='gm';g.className='screen';
+ g.innerHTML=`<div class="gmL">${GB.map(b=>`<button class="gb" data-t="${b[0]}">${b[1]}</button>`).join('')}</div><div class="gmC" id="gm-c"></div><div class="gmR"><button class="gb" id="gb-drone">Drone Off</button><button class="gb" data-t="credits">Credits</button><button class="gb" id="gb-save">Save</button><button class="gb" id="gb-load">Load</button><button class="gb" id="gb-drive">Drive</button><button class="gb red" id="gb-reset">Reset</button></div>`;
+ $('ui').appendChild(g);
+ g.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='mission'){closeScr();openScr('missions')}else gmShow(b.dataset.t)});
+ on('gb-drone',()=>{DRN=!DRN;$('gb-drone').textContent=DRN?'Drone On':'Drone Off';if(DRN){camMode=2;camZoom=2.2}else{camMode=0;camZoom=1}orb.yaw=orb.pitch=0;refreshBtns()});
+ on('gb-save',()=>{Save.d.fuel=Tr.fuel;if(world)world.saveField();Save.save();toast('💾 Game save ho gaya')});
+ on('gb-load',()=>{if(!confirm('Purana save load karein? Abhi ki progress chhod di jayegi.'))return;Save.save=function(){};location.reload()});
+ on('gb-drive',()=>closeScr());
+ on('gb-reset',()=>{resetTractor();closeScr()})}
+const _open=openScr;openScr=function(id){_open(id);document.body.classList.toggle('gm-open',id==='gm');if(id==='gm')gmShow(gmTab)};
+const _close=closeScr;closeScr=function(){document.body.classList.remove('gm-open');_close()};
+const _dash=dash;dash=function(){_dash();mskDraw()};
+
+/* ---- Mobile skin (tractor screenshot style) ---- */
+function mdial(cv,val,max,txt,unit,redAt){
+ const c=cv.getContext('2d'),S=cv.width,r=S/2;c.clearRect(0,0,S,S);
+ c.fillStyle='rgba(10,14,20,.78)';c.beginPath();c.arc(r,r,r-2,0,TAU);c.fill();
+ c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=3;c.stroke();
+ const a0=Math.PI*.75,a1=Math.PI*2.25;
+ for(let i=0;i<=20;i++){const a=a0+(a1-a0)*i/20,l=i%5?.07:.13;
+  c.strokeStyle=i/20>redAt?'#ff5252':'#e0e0e0';c.lineWidth=i%5?1.5:3;c.beginPath();
+  c.moveTo(r+Math.cos(a)*r*.88,r+Math.sin(a)*r*.88);c.lineTo(r+Math.cos(a)*r*(.88-l),r+Math.sin(a)*r*(.88-l));c.stroke()}
+ const a=a0+(a1-a0)*clamp(val/max,0,1);
+ c.strokeStyle='#ff3d00';c.lineWidth=4;c.lineCap='round';c.beginPath();c.moveTo(r,r);c.lineTo(r+Math.cos(a)*r*.72,r+Math.sin(a)*r*.72);c.stroke();
+ c.fillStyle='#000';c.beginPath();c.arc(r,r,r*.2,0,TAU);c.fill();
+ c.fillStyle='#fff';c.textAlign='center';c.font='700 '+(S*.2)+'px Teko,sans-serif';c.fillText(txt,r,r+S*.34);
+ c.font='600 '+(S*.095)+'px Rajdhani,sans-serif';c.fillStyle='#90caf9';c.fillText(unit,r,r+S*.45)}
+function mskDraw(){
+ if(!$('ms-sp'))return;
+ const mph=Save.d.set.units==='mph',kmh=Math.abs(Tr.sp)*3.6,k=mph?.6214:1,mx=Math.max(40,Math.ceil(CF.spd*1.05/20)*20);
+ mdial($('ms-sp'),kmh*k,mx*k,Math.round(kmh*k),mph?'MPH':'KMH',.85);
+ mdial($('ms-rp'),Tr.rpm,3500,Math.round(Tr.rpm),(Tr.auto?'A':'M')+(Tr.sp<-.3?'R':Tr.gear)+'  ⛽'+Tr.fuel.toFixed(0)+'L',.8);
+ $('ms-lt').classList.toggle('on',!!Tr.lights);$('ms-hb').classList.toggle('on',!!Tr.hand);$('ms-dn').classList.toggle('on',!!Tr.down);
+ const nb=$('nosbtn');if(nb)nb.style.display=CF.nos?'':'none'}
+function mskInit(){
+ if(!document.body.classList.contains('mob'))return;
+ document.body.classList.add('msk');
+ const ms=document.createElement('div');ms.id='ms';$('hud').appendChild(ms);
+ const SA='env(safe-area-inset-',U='var(--u)',L=SA+'left,0px)',Rr=SA+'right,0px)',Tp=SA+'top,0px)';
+ const mk=(cls,html,css,fn,id)=>{const b=document.createElement('button');if(id)b.id=id;b.className=cls;b.innerHTML=html;b.style.cssText=css;if(fn)b.onclick=fn;ms.appendChild(b);return b};
+ const dial=(id,css)=>{const c=document.createElement('canvas');c.id=id;c.width=c.height=200;c.style.cssText=css+';width:calc('+U+'*1.9);height:calc('+U+'*1.9)';ms.appendChild(c)};
+ dial('ms-sp',`left:calc(6px + ${L});top:calc(6px + ${Tp})`);
+ dial('ms-rp',`right:calc(6px + ${Rr});top:calc(6px + ${Tp})`);
+ mk('mt','Customize',`left:calc(${U}*1.9 + 16px + ${L})`,()=>{gmTab='mod';openScr('gm')});
+ mk('mt','Options',`right:calc(${U}*1.9 + 16px + ${Rr})`,()=>{const o=document.body.classList,w=o.contains('show-sec');o.remove('show-impl','show-sec');if(!w)o.add('show-sec')});
+ mk('mr sm','💡',`right:calc(${U}*1.9 + 16px + ${Rr});top:calc(${U}*.6 + 14px)`,()=>toggleLights(),'ms-lt');
+ mk('mr sm','☁',`right:calc(${U}*1.9 + 16px + ${U}*.62 + 10px + ${Rr});top:calc(${U}*.6 + 14px)`,()=>{WX.w=(WX.w+1)%4;$('h-weather').textContent=WN[WX.w];toast(WN[WX.w])});
+ mk('mr sm','⛽',`left:calc(8px + ${L});top:calc(${U}*1.9 + 16px)`,()=>doAction());
+ mk('mr','🚜',`left:calc(${U}*.9 + 14px + ${L});top:calc(${U}*1.9 + 10px)`,()=>{camMode=(camMode+1)%4;orb.yaw=orb.pitch=0;refreshBtns();toast('📷 '+CAMN[camMode])});
+ bindHold(mk('mr','📢',`left:calc(11vw + ${L});top:54vh`),()=>hornOn(true),()=>hornOn(false));
+ mk('mr','🔗',`left:calc(20vw + ${L});top:54vh`,()=>{toggleHitch();refreshBtns()});
+ mk('ml','LIFT<br>UP',`right:calc(6vw + ${Rr});top:30vh`,()=>{Tr.down=false;AU.clank(false);refreshBtns()});
+ mk('ml','LIFT<br>DOWN',`right:calc(6vw + ${U}*.95 + 8px + ${Rr});top:30vh`,()=>{Tr.down=true;AU.clank(true);refreshBtns()},'ms-dn');
+ mk('mr big','🔧',`right:calc(6vw + ${Rr});top:44vh`,()=>{const o=document.body.classList,w=o.contains('show-impl');o.remove('show-impl','show-sec');if(!w)o.add('show-impl')});
+ const bh=(txt,css,k)=>bindHold(mk('mr',txt,css),()=>TB[k]=1,()=>TB[k]=0);
+ bh('◀',`left:calc(5vw + ${L});bottom:5vh`,'left');
+ bh('▶',`left:calc(5vw + ${U} + 16px + ${L});bottom:5vh`,'right');
+ bh('⚡',`right:calc(5vw + ${Rr});bottom:5vh`,'gas');
+ bh('🛑',`right:calc(5vw + ${U} + 16px + ${Rr});bottom:5vh`,'brk');
+ bindHold(mk('mr sm','P',`right:calc(5vw + ${U} + 16px + ${U}*.19 + ${Rr});bottom:calc(5vh + ${U} + 8px)`,null,'ms-hb'),()=>TB.hand=1,()=>TB.hand=0);
+ bindHold(mk('mr sm','🔥',`right:calc(5vw + ${U}*.19 + ${Rr});bottom:calc(5vh + ${U} + 8px)`,null,'nosbtn'),()=>TB.nos=1,()=>TB.nos=0);
+ mk('mr sm','⏸',`left:calc(50% - ${U}*1.05);bottom:2vh`,()=>pauseGame());
+ mk('mr sm','🗺',`left:calc(50% - ${U}*.31);bottom:2vh`,()=>openScr('mapscreen'));
+ mk('mr sm','🌾',`left:calc(50% + ${U}*.43);bottom:2vh`,()=>{$('farm').classList.toggle('hidden');if(!$('farm').classList.contains('hidden')){renderCrops();renderFarm()}})}
+
+/* ---- init (wireUI ke baad apne aap chalta hai) ---- */
+function addonInit(){
+ gmBuild();
+ const gb=document.createElement('button');gb.id='h-gm';gb.textContent='⚙';gb.onclick=()=>openScr('gm');$('topr').insertBefore(gb,$('topr').firstChild);
+ const m1=document.createElement('button');m1.textContent='🔧 CONFIG';m1.onclick=()=>openScr('gm');document.querySelector('#menu .grid').appendChild(m1);
+ const m2=document.createElement('button');m2.textContent='🔧 Config';m2.onclick=()=>openScr('gm');document.querySelector('#pause .bb').insertBefore(m2,$('p-menu'));
+ if(document.body.classList.contains('mob'))mskInit();
+ else{const nb=document.createElement('button');nb.id='nosbtn';nb.textContent='🔥 NOS';nb.style.cssText='position:absolute;right:12px;bottom:200px;pointer-events:auto;border-radius:18px';$('hud').appendChild(nb);bindHold(nb,()=>TB.nos=1,()=>TB.nos=0);nb.style.display=CF.nos?'':'none';
+  setInterval(()=>{nb.style.display=CF.nos?'':'none';nb.textContent='🔥 NOS '+Math.round(NS.n*100)+'%'},300)}
+ addEventListener('keydown',e=>{if(e.repeat||state!=='play'||modal)return;if(e.code==='KeyI')openScr('gm')})}
+const _wire=wireUI;wireUI=function(){_wire();addonInit()};
+/* ================= ADDON END ================= */
+ 
 /* ---------- main loop & boot ---------- */
 let last=performance.now(),frameN=0,hudT=0,fpsT=0,fpsC=0,saveT=0;
 function loop(now){
