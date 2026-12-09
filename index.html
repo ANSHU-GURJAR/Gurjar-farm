@@ -1037,7 +1037,7 @@ class World{
   const bs=[];for(let i=0;i<Math.floor(260*Q);i++){const x=(rnd()-.5)*1800,z=riverZ(x)+(rnd()<.5?-1:1)*(21+rnd()*8);if(BRIDGES.some(b=>Math.abs(x-b)<14))continue;const s=.4+rnd()*1.1;bs.push({x,y:this.ground(x,z)-.1,z,ry:rnd()*TAU,s,sy:s*.6,c:[0x8a8174,0x6f675c,0x9a8f7f][i%3]})}
   this.chunked(new T.DodecahedronGeometry(1,0),std(0xffffff,.95),bs,false,300);
   VIL.forEach(v=>this.makeVillage(v));PUMPS.slice(1).forEach(p=>this.buildPump(p.x,p.z));WORKSHOPS.forEach(w=>this.buildWorkshop(w.x,w.z));FARMS.forEach(f=>this.makeFarm(f))}
- setNight(night){this.wins.forEach(m=>m.emissiveIntensity=night*1.2);this.lamps.forEach(m=>m.emissiveIntensity=night*2);this.lights.forEach(l=>{l.visible=!lowQ&&night>.3;l.intensity=night*1.7})}
+  setNight(night){this.wins.forEach(m=>m.emissiveIntensity=night*1.2);this.lamps.forEach(m=>m.emissiveIntensity=night*2);this.lights.forEach(l=>{l.visible=!lowQ&&night>.3;l.intensity=night*1.7})}
 }
  /* ===== HISSA 7: naye 3D parts (self-contained) ===== */
 function rubberTex(){
