@@ -497,7 +497,7 @@ const SKY_V='varying vec3 vD;void main(){vD=position;gl_Position=projectionMatri
 const SKY_F=`uniform vec3 uTop,uHor,uSun,uSunCol,uTint,uMoon;uniform float uNight,uCloud,uOver,uTime,uBright;varying vec3 vD;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<3;i++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
 void main(){vec3 d=normalize(vD);float e=clamp(d.y,0.,1.);vec3 col=mix(uHor,uTop,pow(e,.52));if(d.y<0.)col=uHor;
 float sd=max(dot(d,normalize(uSun)),0.);col+=uSunCol*(pow(sd,1200.)*4.+pow(sd,60.)*.4+pow(sd,5.)*.14)*(1.-uOver*.85);
 if(uNight>.02&&d.y>0.){vec2 sp=d.xz/(d.y+.25)*110.;float s=step(.9965,h(floor(sp)));col+=vec3(s)*uNight*(1.-uCloud)*clamp(d.y*3.,0.,1.);}
@@ -1037,7 +1037,7 @@ class World{
   const bs=[];for(let i=0;i<Math.floor(260*Q);i++){const x=(rnd()-.5)*1800,z=riverZ(x)+(rnd()<.5?-1:1)*(21+rnd()*8);if(BRIDGES.some(b=>Math.abs(x-b)<14))continue;const s=.4+rnd()*1.1;bs.push({x,y:this.ground(x,z)-.1,z,ry:rnd()*TAU,s,sy:s*.6,c:[0x8a8174,0x6f675c,0x9a8f7f][i%3]})}
   this.chunked(new T.DodecahedronGeometry(1,0),std(0xffffff,.95),bs,false,300);
   VIL.forEach(v=>this.makeVillage(v));PUMPS.slice(1).forEach(p=>this.buildPump(p.x,p.z));WORKSHOPS.forEach(w=>this.buildWorkshop(w.x,w.z));FARMS.forEach(f=>this.makeFarm(f))}
- setNight(night){this.wins.forEach(m=>m.emissiveIntensity=night*1.2);this.lamps.forEach(m=>m.emissiveIntensity=night*2);this.lights.forEach(l=>l.intensity=night*1.7)}
+ setNight(night){this.wins.forEach(m=>m.emissiveIntensity=night*1.2);this.lamps.forEach(m=>m.emissiveIntensity=night*2);this.lights.forEach(l=>{l.visible=!lowQ&&night>.3;l.intensity=night*1.7})
 }
  /* ===== HISSA 7: naye 3D parts (self-contained) ===== */
 function rubberTex(){
@@ -1143,12 +1143,11 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 /* FPS governor: slow phone par pixel ratio khud ghatata hai.
    Render loop mein har frame: gov(); */
 function fpsGovernor(renderer){
- let a=0,n=0,last=performance.now();const max=Math.min(devicePixelRatio,2);let pr=max;
+ let a=0,n=0,last=performance.now();const max=renderer.getPixelRatio();let pr=max;
  return()=>{const t=performance.now();a+=t-last;last=t;
-  if(++n>=60){const ms=a/n;a=0;n=0;
-   if(ms>26&&pr>.7){pr=Math.max(.7,pr-.15);renderer.setPixelRatio(pr)}
-   else if(ms<15&&pr<max){pr=Math.min(max,pr+.1);renderer.setPixelRatio(pr)}}}}
-
+  if(++n>=45){const ms=a/n;a=0;n=0;
+   if(ms>24&&pr>.5){pr=Math.max(.5,pr-.15);renderer.setPixelRatio(pr)}
+   else if(ms<12&&pr<max){pr=Math.min(max,pr+.05);renderer.setPixelRatio(pr)}}}}
 /* trolley hitch: 9 m ke andar jodo, door ho to tractor ke peeche rakh kar jodo.
    tr = tractor, trl = trolley (dono mein x, z, h), state = {hitched:false} */
 function toggleHitchSafe(tr,trl,state){
@@ -1268,7 +1267,7 @@ function buildTractor(id){
 addEventListener('error',e=>{const m=$('loadmsg');if(m&&$('loading').style.display!=='none')m.textContent='Error: '+(e.message||e)+' (line '+e.lineno+')'});
 const lowQ=Save.d.set.quality==='low';
 const renderer=new T.WebGLRenderer({antialias:!lowQ,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,lowQ?1.25:2));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,lowQ?1:2));renderer.setSize(innerWidth,innerHeight);
 renderer.outputEncoding=T.sRGBEncoding;renderer.shadowMap.enabled=!lowQ;renderer.shadowMap.type=T.PCFSoftShadowMap;
 $('view').appendChild(renderer.domElement);
 ANISO=Math.min(lowQ?2:8,renderer.capabilities.getMaxAnisotropy());
@@ -1746,6 +1745,7 @@ function towSoft(){const m=L.mud,F=world.mudField,k=F.nearK(Tw.x,Tw.z),s=k<0?0:F
 
 function towInit(){
  Tw.model=buildTractor('mahindra575');scene.add(Tw.model.root);
+ Tw.model.hl.spots.forEach(s=>{Tw.model.root.remove(s);if(s.target)Tw.model.root.remove(s.target)});
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(15*3),3));
  Tw.rope=new T.Line(g,new T.LineBasicMaterial({color:0x222222}));Tw.rope.frustumCulled=false;Tw.rope.visible=false;scene.add(Tw.rope);
  const b=document.createElement('div');
@@ -1920,7 +1920,7 @@ body.msk #prompt{bottom:22vh!important;max-width:50vw!important}
 #ms .mr.on{background:rgba(255,179,0,.6);border-color:#fff}
 #ms .mt{position:absolute;top:calc(4px + env(safe-area-inset-top,0px));height:calc(var(--u)*.6);padding:0 16px;font:600 clamp(14px,3.6vh,24px) Teko,sans-serif;letter-spacing:2px;border:2px solid rgba(255,255,255,.28);border-radius:6px;background:rgba(150,120,100,.55);color:#fff;text-transform:uppercase}
 #ms .ml{position:absolute;width:calc(var(--u)*.95);height:calc(var(--u)*.95);border:0;border-radius:4px;background:rgba(240,240,240,.82);color:#222;font:700 clamp(12px,3vh,18px)/1.1 Teko,sans-serif;text-align:center;padding:0}
-#ms .ml.on{background:#ffd54f}
+body.mob *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 `;document.head.appendChild(s)})();
 
 /* ---- Game menu (screenshot style) ---- */
